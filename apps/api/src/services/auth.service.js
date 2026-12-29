@@ -20,7 +20,14 @@ export const registerUser = async ({ name, email, password }) => {
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
-  const verificationToken = jwt.sign({email: normalizedEmail}, process.env.JWT_SECRET, { expiresIn: "30m" });
+  const verificationToken = jwt.sign(
+    {
+      email: normalizedEmail,
+      type: "email_verification",
+    },
+    process.env.JWT_VERIFICATION_SECRET,
+    { expiresIn: "30m" }
+  );
 
   const [user] = await db
     .insert(users)
@@ -48,19 +55,35 @@ export const registerUser = async ({ name, email, password }) => {
   return user;
 };
 
+
 export const verifyUserEmail = async (token) => {
   let payload;
+
   try {
-    payload = jwt.verify(token, process.env.JWT_SECRET);
+    payload = jwt.verify(
+      token,
+      process.env.JWT_VERIFICATION_SECRET
+    );
+
+    if (
+      payload.type !== "email_verification" ||
+      !payload.email
+    ) {
+      throw new Error("INVALID_VERIFICATION_TOKEN");
+    }
+
   } catch (error) {
+    if (error.message === "INVALID_VERIFICATION_TOKEN") {
+      throw error;
+    }
+
     if (error.name === "TokenExpiredError") {
       throw new Error("VERIFICATION_TOKEN_EXPIRED");
     }
+
     throw new Error("INVALID_VERIFICATION_TOKEN");
   }
-  if (!payload.email) {
-    throw new Error("INVALID_VERIFICATION_TOKEN");
-  }
+
   const result = await db
     .select({
       id: users.id,
@@ -69,13 +92,17 @@ export const verifyUserEmail = async (token) => {
     .from(users)
     .where(eq(users.email, payload.email))
     .limit(1);
+
   if (result.length === 0) {
     throw new Error("USER_NOT_FOUND");
   }
+
   const user = result[0];
+
   if (user.isVerified) {
     throw new Error("ALREADY_VERIFIED");
   }
+
   await db
     .update(users)
     .set({
@@ -83,8 +110,12 @@ export const verifyUserEmail = async (token) => {
       updatedAt: new Date(),
     })
     .where(eq(users.id, user.id));
-  return {message: "Email verified successfully",};
+
+  return {
+    message: "Email verified successfully",
+  };
 };
+
 
 export const resendVerification = async (email) => {
   const normalizedEmail = email.trim().toLowerCase();
@@ -107,7 +138,14 @@ export const resendVerification = async (email) => {
     throw new Error("ALREADY_VERIFIED");
   }
 
-  const verificationToken = jwt.sign({ email: user.email}, process.env.JWT_SECRET, { expiresIn: "30m" });
+  const verificationToken = jwt.sign(
+  {
+    email: user.email,
+    type: "email_verification",
+  },
+  process.env.JWT_VERIFICATION_SECRET,
+  { expiresIn: "30m" }
+);
 
   const verificationUrl = `${process.env.APP_URL}/api/auth/verify-email?token=${verificationToken}`;
   await sendVerificationEmail({
@@ -125,8 +163,9 @@ export const loginUser = async ({ email, password }) => {
   const normalizedEmail = email.trim().toLowerCase();
 
   const result = await db
-    .select({
+  .select({
       id: users.id,
+      name: users.name,
       email: users.email,
       passwordHash: users.passwordHash,
       isVerified: users.isVerified,
@@ -152,12 +191,13 @@ export const loginUser = async ({ email, password }) => {
     throw new Error("INVALID_CREDENTIALS");
   }
   const accessToken = jwt.sign(
-    {
-      userId: user.id,
-      email: user.email,
-    },
-    process.env.JWT_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d"},
+  {
+    userId: user.id,
+    email: user.email,
+    type: "access",
+  },
+    process.env.JWT_ACCESS_SECRET,
+    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
   );
 
   return {
@@ -169,4 +209,22 @@ export const loginUser = async ({ email, password }) => {
       isVerified: user.isVerified,
     },
   };
+};
+
+export const getCurrentUser = async (userId) => {
+  const result = await db
+    .select({
+      id: users.id,
+      name: users.name,
+      email: users.email,
+      imageUrl: users.imageUrl,
+      bio: users.bio,
+      isVerified: users.isVerified,
+      accountStatus: users.accountStatus,
+    })
+    .from(users)
+    .where(eq(users.id, userId))
+    .limit(1);
+
+  return result[0] || null;
 };
