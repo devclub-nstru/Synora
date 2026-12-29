@@ -4,8 +4,9 @@
   "description": "",
   "main": "index.js",
   "scripts": {
-    "dev": "tsx watch src/index.js",
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node --env-file-if-exists=../../.env --watch src/platform/server.js",
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node --env-file-if-exists=../../.env src/platform/server.js"
   },
   "keywords": [],
   "author": "",
