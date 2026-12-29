@@ -1,16 +1,37 @@
+
 import jwt from "jsonwebtoken";
 
 export const requireAuth = (req, res, next) => {
   try {
-    const authHeader = req.headers.authorization;
-    if (!authHeader || !authHeader.startsWith("Bearer ")) {
-      return res.status(401).json({ message: "Authentication required" });
+    const token = req.cookies?.accessToken;
+
+    if (!token) {
+      return res.status(401).json({
+        message: "Authentication required",
+      });
     }
-    const token = authHeader.split(" ")[1];
-    const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    req.user = decoded;
+
+    const decoded = jwt.verify(
+      token,
+      process.env.JWT_ACCESS_SECRET
+    );
+
+    if (
+      decoded.type !== "access" ||
+      !decoded.userId
+    ) {
+      return res.status(401).json({
+        message: "Invalid authentication token",
+      });
+    }
+
+    req.user = {
+      userId: decoded.userId,
+      email: decoded.email,
+    };
 
     next();
+
   } catch (error) {
     return res.status(401).json({
       message: "Invalid or expired token",
