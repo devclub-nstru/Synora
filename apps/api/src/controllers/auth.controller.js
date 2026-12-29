@@ -1,5 +1,5 @@
 import { registerSchema, loginSchema, resendVerificationSchema } from "../schemas/auth.schema.js";
-import { registerUser, verifyUserEmail, resendVerification, loginUser } from "../services/auth.service.js";
+import { registerUser, verifyUserEmail, resendVerification, loginUser, getCurrentUser } from "../services/auth.service.js";
 
 export const register = async (req, res) => {
   try {
@@ -97,25 +97,89 @@ export const login = async (req, res) => {
 
     const result = await loginUser(validation.data);
 
-    return res.json({
-      message: "Login successful",
-      ...result,
+    res.cookie("accessToken", result.accessToken, {
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "lax",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
+      path: "/",
     });
+
+    return res.status(200).json({
+      message: "Login successful",
+      user: result.user,
+    });
+
   } catch (error) {
     if (error.message === "INVALID_CREDENTIALS") {
-      return res.status(401).json({message: "Invalid email or password"});
+      return res.status(401).json({
+        message: "Invalid email or password",
+      });
     }
 
     if (error.message === "EMAIL_NOT_VERIFIED") {
-      return res.status(403).json({message: "Please verify your email before logging in"});
+      return res.status(403).json({
+        message: "Please verify your email before logging in",
+      });
     }
 
     if (error.message === "ACCOUNT_INACTIVE") {
-      return res.status(403).json({message: "Your account is inactive"});
+      return res.status(403).json({
+        message: "Your account is inactive",
+      });
     }
 
     console.error("Login controller error:", error);
 
-    return res.status(500).json({message: "Internal server error"});
+    return res.status(500).json({
+      message: "Internal server error",
+    });
+  }
+};
+
+
+
+export const logout = (req, res) => {
+  res.clearCookie("accessToken", {
+    httpOnly: true,
+    secure: process.env.NODE_ENV === "production",
+    sameSite: "lax",
+    path: "/",
+  });
+
+  return res.status(200).json({
+    message: "Logout successful",
+  });
+};
+
+export const getMe = async (req, res) => {
+  try {
+    const user = await getCurrentUser(req.user.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    if (user.accountStatus !== "active") {
+      return res.status(403).json({
+        message: "Your account is inactive",
+      });
+    }
+
+    if (!user.isVerified) {
+      return res.status(403).json({
+        message: "Email is not verified",
+      });
+    }
+
+    return res.status(200).json({ user });
+  } catch (error) {
+    console.error("Get current user error:", error);
+
+    return res.status(500).json({
+      message: "Internal server error",
+    });
   }
 };
