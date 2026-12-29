@@ -1,0 +1,9 @@
+# Generated files managed by their respective tools
+pnpm-lock.yaml
+**/next-env.d.ts
+packages/db/drizzle/meta/
+
+# Local tooling
+.turbo-clone-temp/
+.vercel/
+.railway/

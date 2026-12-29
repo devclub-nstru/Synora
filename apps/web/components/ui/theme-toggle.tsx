@@ -15,8 +15,7 @@ export type TransitionVariant =
   | "rectangle"
   | "star";
 
-export interface ThemeToggleProps
-  extends React.ComponentPropsWithoutRef<"button"> {
+export interface ThemeToggleProps extends React.ComponentPropsWithoutRef<"button"> {
   duration?: number;
   variant?: TransitionVariant;
   fromCenter?: boolean;
@@ -76,11 +75,7 @@ function getThemeTransitionClipPaths(
     }
     case "triangle": {
       const R = maxRadius * 1.5;
-      const start = [
-        point(cx, cy),
-        point(cx, cy),
-        point(cx, cy),
-      ].join(", ");
+      const start = [point(cx, cy), point(cx, cy), point(cx, cy)].join(", ");
       const end = [
         point(cx, cy - R),
         point(cx + R * Math.cos(Math.PI / 6), cy + R * Math.sin(Math.PI / 6)),
@@ -105,7 +100,10 @@ function getThemeTransitionClipPaths(
         const a = (i * Math.PI) / 3 - Math.PI / 6;
         verts.push(point(cx + R * Math.cos(a), cy + R * Math.sin(a)));
       }
-      return [polygonCollapsed(point(cx, cy), 6), `polygon(${verts.join(", ")})`];
+      return [
+        polygonCollapsed(point(cx, cy), 6),
+        `polygon(${verts.join(", ")})`,
+      ];
     }
     case "star": {
       const R = maxRadius * 1.25;
@@ -116,7 +114,10 @@ function getThemeTransitionClipPaths(
           const outerA = (i * 2 * Math.PI) / 5 - Math.PI / 2;
           const innerA = outerA + Math.PI / 5;
           verts.push(
-            point(cx + radius * Math.cos(outerA), cy + radius * Math.sin(outerA)),
+            point(
+              cx + radius * Math.cos(outerA),
+              cy + radius * Math.sin(outerA),
+            ),
           );
           verts.push(
             point(

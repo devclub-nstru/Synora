@@ -5,8 +5,8 @@ import {
   verifyEmail,
   resendVerificationEmail,
   login,
-  logout, 
-  getMe
+  logout,
+  getMe,
 } from "../controllers/auth.controller.js";
 const router = Router();
 router.post("/register", register);

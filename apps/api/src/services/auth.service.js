@@ -10,7 +10,7 @@ import { sendVerificationEmail } from "../utils/mail.js";
 export const registerUser = async ({ name, email, password }) => {
   const normalizedEmail = email.trim().toLowerCase();
   const existingUser = await db
-    .select({id: users.id})
+    .select({ id: users.id })
     .from(users)
     .where(eq(users.email, normalizedEmail))
     .limit(1);
@@ -26,7 +26,7 @@ export const registerUser = async ({ name, email, password }) => {
       type: "email_verification",
     },
     process.env.JWT_VERIFICATION_SECRET,
-    { expiresIn: "30m" }
+    { expiresIn: "30m" },
   );
 
   const [user] = await db
@@ -55,23 +55,15 @@ export const registerUser = async ({ name, email, password }) => {
   return user;
 };
 
-
 export const verifyUserEmail = async (token) => {
   let payload;
 
   try {
-    payload = jwt.verify(
-      token,
-      process.env.JWT_VERIFICATION_SECRET
-    );
+    payload = jwt.verify(token, process.env.JWT_VERIFICATION_SECRET);
 
-    if (
-      payload.type !== "email_verification" ||
-      !payload.email
-    ) {
+    if (payload.type !== "email_verification" || !payload.email) {
       throw new Error("INVALID_VERIFICATION_TOKEN");
     }
-
   } catch (error) {
     if (error.message === "INVALID_VERIFICATION_TOKEN") {
       throw error;
@@ -116,7 +108,6 @@ export const verifyUserEmail = async (token) => {
   };
 };
 
-
 export const resendVerification = async (email) => {
   const normalizedEmail = email.trim().toLowerCase();
 
@@ -139,13 +130,13 @@ export const resendVerification = async (email) => {
   }
 
   const verificationToken = jwt.sign(
-  {
-    email: user.email,
-    type: "email_verification",
-  },
-  process.env.JWT_VERIFICATION_SECRET,
-  { expiresIn: "30m" }
-);
+    {
+      email: user.email,
+      type: "email_verification",
+    },
+    process.env.JWT_VERIFICATION_SECRET,
+    { expiresIn: "30m" },
+  );
 
   const verificationUrl = `${process.env.APP_URL}/api/auth/verify-email?token=${verificationToken}`;
   await sendVerificationEmail({
@@ -163,7 +154,7 @@ export const loginUser = async ({ email, password }) => {
   const normalizedEmail = email.trim().toLowerCase();
 
   const result = await db
-  .select({
+    .select({
       id: users.id,
       name: users.name,
       email: users.email,
@@ -191,13 +182,13 @@ export const loginUser = async ({ email, password }) => {
     throw new Error("INVALID_CREDENTIALS");
   }
   const accessToken = jwt.sign(
-  {
-    userId: user.id,
-    email: user.email,
-    type: "access",
-  },
+    {
+      userId: user.id,
+      email: user.email,
+      type: "access",
+    },
     process.env.JWT_ACCESS_SECRET,
-    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" }
+    { expiresIn: process.env.JWT_EXPIRES_IN || "7d" },
   );
 
   return {

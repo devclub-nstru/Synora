@@ -1,4 +1,3 @@
-
 import jwt from "jsonwebtoken";
 
 export const requireAuth = (req, res, next) => {
@@ -11,15 +10,9 @@ export const requireAuth = (req, res, next) => {
       });
     }
 
-    const decoded = jwt.verify(
-      token,
-      process.env.JWT_ACCESS_SECRET
-    );
+    const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
 
-    if (
-      decoded.type !== "access" ||
-      !decoded.userId
-    ) {
+    if (decoded.type !== "access" || !decoded.userId) {
       return res.status(401).json({
         message: "Invalid authentication token",
       });
@@ -31,7 +24,6 @@ export const requireAuth = (req, res, next) => {
     };
 
     next();
-
   } catch (error) {
     return res.status(401).json({
       message: "Invalid or expired token",

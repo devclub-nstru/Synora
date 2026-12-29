@@ -14,7 +14,9 @@ export default function AccountPage() {
 
   useEffect(() => {
     let active = true;
-    const requestedMode = new URLSearchParams(window.location.search).get("mode");
+    const requestedMode = new URLSearchParams(window.location.search).get(
+      "mode",
+    );
     setInitialMode(requestedMode === "register" ? "register" : "login");
 
     async function checkSession() {
@@ -66,9 +68,7 @@ export default function AccountPage() {
     const data = await response.json();
 
     if (!response.ok) {
-      throw new Error(
-        data.message || data.error || "Something went wrong."
-      );
+      throw new Error(data.message || data.error || "Something went wrong.");
     }
 
     if (mode === "login") {
@@ -94,15 +94,24 @@ export default function AccountPage() {
     <main className="account-page">
       <div className="account-container">
         <div className="account-brand-row">
-          <Link className="account-brand" href="/" aria-label="Synora home"><BrandMark/> SYNORA</Link>
-          <div className="account-brand-actions"><ThemeControl/><Link className="account-back" href="/">← Home</Link></div>
+          <Link className="account-brand" href="/" aria-label="Synora home">
+            <BrandMark /> SYNORA
+          </Link>
+          <div className="account-brand-actions">
+            <ThemeControl />
+            <Link className="account-back" href="/">
+              ← Home
+            </Link>
+          </div>
         </div>
 
-        <AccountForms key={initialMode} initialMode={initialMode} onSubmit={handleSubmit} />
+        <AccountForms
+          key={initialMode}
+          initialMode={initialMode}
+          onSubmit={handleSubmit}
+        />
 
-        <p className="account-note">
-          Manage your Synora account.
-        </p>
+        <p className="account-note">Manage your Synora account.</p>
       </div>
     </main>
   );

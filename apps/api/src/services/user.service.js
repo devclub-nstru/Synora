@@ -27,7 +27,7 @@ export const getCurrentUser = async (userId) => {
 export const updateCurrentUser = async (userId, updates) => {
   const [user] = await db
     .update(users)
-    .set({...updates, updatedAt: new Date()})
+    .set({ ...updates, updatedAt: new Date() })
     .where(eq(users.id, userId))
     .returning({
       id: users.id,

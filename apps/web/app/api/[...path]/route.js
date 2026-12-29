@@ -1,4 +1,3 @@
-
 import process from "node:process";
 
 export const dynamic = "force-dynamic";
@@ -6,10 +5,7 @@ export const dynamic = "force-dynamic";
 async function forward(request, { params }) {
   const { path } = await params;
   const base = process.env.SYNORA_API_URL || "http://localhost:4000";
-  const url = new URL(
-    "/api/" + path.map(encodeURIComponent).join("/"),
-    base
-  );
+  const url = new URL("/api/" + path.map(encodeURIComponent).join("/"), base);
 
   url.search = new URL(request.url).search;
 
@@ -52,12 +48,12 @@ async function forward(request, { params }) {
   } catch (error) {
     console.error(
       "Workspace API request failed:",
-      error.cause?.code || error.message
+      error.cause?.code || error.message,
     );
 
     return Response.json(
       { error: "The workspace API is unavailable." },
-      { status: 503 }
+      { status: 503 },
     );
   }
 }

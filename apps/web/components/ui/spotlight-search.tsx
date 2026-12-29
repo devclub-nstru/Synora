@@ -301,9 +301,7 @@ export const SpotlightSearch: React.FC<SpotlightSearchProps> = ({
               key={`gooey-blob-${btn.id}`}
               initial={false}
               animate={{
-                x: isExpanded
-                  ? filterOffsetX(idx)
-                  : expandedWidth,
+                x: isExpanded ? filterOffsetX(idx) : expandedWidth,
                 y: stackedFilters ? BAR_HEIGHT + buttonGap : buttonOffsetY,
                 scale: isExpanded ? 1 : 0.3,
                 opacity: isExpanded ? 1 : 0,
@@ -499,7 +497,9 @@ export const SpotlightSearch: React.FC<SpotlightSearchProps> = ({
                     >
                       <div className="flex items-center gap-2.5 overflow-hidden">
                         <span className="w-6 h-6 rounded-lg bg-zinc-100 border border-zinc-200 flex items-center justify-center shrink-0 text-zinc-500 dark:bg-white/5 dark:border-white/10 dark:text-zinc-400">
-                          {item.category === "projects" && <FolderKanban size={14} />}
+                          {item.category === "projects" && (
+                            <FolderKanban size={14} />
+                          )}
                           {item.category === "people" && <Users size={14} />}
                         </span>
                         <div className="flex flex-col min-w-0">

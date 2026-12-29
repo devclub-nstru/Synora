@@ -31,7 +31,9 @@ export const updateMe = async (req, res) => {
     const updates = validation.data;
 
     if (Object.keys(updates).length === 0) {
-      return res.status(400).json({ message: "At least one field is required" });
+      return res
+        .status(400)
+        .json({ message: "At least one field is required" });
     }
 
     const user = await updateCurrentUser(req.user.userId, updates);

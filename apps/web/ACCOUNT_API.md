@@ -6,13 +6,13 @@ The account page at `/account` currently provides form UI and client-side valida
 
 These contracts come from the Express routes, controllers, schemas, and service return values. They have not been verified against a live account flow.
 
-| Method and path | Input | Successful response |
-| --- | --- | --- |
-| POST /api/auth/register | JSON `{ "name": "...", "email": "...", "password": "..." }` | 201, `{ "message": "Registration successful. Please verify your email.", "user": { "id": "...", "name": "...", "email": "...", "isVerified": false } }` |
-| POST /api/auth/login | JSON `{ "email": "...", "password": "..." }` | 200, `{ "message": "Login successful", "user": { "id": "...", "name": "...", "email": "...", "isVerified": true } }` |
-| POST /api/auth/resend-verification | JSON `{ "email": "..." }` | 200, `{ "message": "Verification email sent successfully" }` |
-| GET /api/auth/verify-email | Query parameter `token` from the verification link | 200, `{ "message": "Email verified successfully" }` |
-| POST /api/auth/logout | No JSON body required | 200, `{ "message": "Logout successful" }` |
+| Method and path                    | Input                                                       | Successful response                                                                                                                                     |
+| ---------------------------------- | ----------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| POST /api/auth/register            | JSON `{ "name": "...", "email": "...", "password": "..." }` | 201, `{ "message": "Registration successful. Please verify your email.", "user": { "id": "...", "name": "...", "email": "...", "isVerified": false } }` |
+| POST /api/auth/login               | JSON `{ "email": "...", "password": "..." }`                | 200, `{ "message": "Login successful", "user": { "id": "...", "name": "...", "email": "...", "isVerified": true } }`                                    |
+| POST /api/auth/resend-verification | JSON `{ "email": "..." }`                                   | 200, `{ "message": "Verification email sent successfully" }`                                                                                            |
+| GET /api/auth/verify-email         | Query parameter `token` from the verification link          | 200, `{ "message": "Email verified successfully" }`                                                                                                     |
+| POST /api/auth/logout              | No JSON body required                                       | 200, `{ "message": "Logout successful" }`                                                                                                               |
 
 Error responses contain a `message` string. Validation failures also include an `errors` array of Zod issues. Registration can return 409 for an existing email. Login can return 401 for invalid credentials and 403 for an unverified or inactive account. Verification and resend can return 400 or 404 for invalid or missing account information. Controllers also return 500 for unexpected errors.
 
