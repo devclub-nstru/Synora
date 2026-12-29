@@ -41,6 +41,7 @@ export default function Page() {
   useEffect(() => {
   let active = true;
   let socket;
+  let syncTimer;
 
   async function initializeWorkspace() {
     try {
@@ -72,9 +73,15 @@ export default function Page() {
       if (!active) return;
 
       socket = io(
-        process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:4000"
+        process.env.NEXT_PUBLIC_SOCKET_URL || "http://localhost:4000",
+        process.env.NEXT_PUBLIC_SOCKET_WEBSOCKET_ONLY === "true" ? { transports: ["websocket"] } : {}
       );
 
+      // Vercel may place clients and mutations on different function instances.
+      if (process.env.NEXT_PUBLIC_SOCKET_WEBSOCKET_ONLY === "true") {
+        syncTimer = setInterval(() => refresh().catch(() => {}), 15000);
+        socket.on("connect", () => refresh().catch(() => {}));
+      }
       socket.on("workspace:changed", () => {
         refresh().catch(() => {});
       });
@@ -92,6 +99,7 @@ export default function Page() {
 
   return () => {
     active = false;
+    clearInterval(syncTimer);
     socket?.disconnect();
   };
 }, [refresh, router]);
