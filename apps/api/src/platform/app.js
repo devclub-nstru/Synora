@@ -5,6 +5,8 @@ import { read, change } from "./store.js";
 import cors from "cors";
 import cookieParser from "cookie-parser";
 import helmet from "helmet";
+import { requireAuth } from "../middleware/auth.middleware.js";
+import { ensureWorkspacePerson } from "../services/workspace-person.service.js";
 
 import authRoutes from "../routes/auth.routes.js";
 import userRoutes from "../routes/user.routes.js";
@@ -55,7 +57,7 @@ export function createApp(notifyChange = () => {}) {
   const str = z.string().trim().min(1);
   const profileSchema = z.object({
     name: str,
-    role: str,
+    role: z.string().trim().default(""),
     location: z.string().default(""),
     bio: z.string().default(""),
     skills: z.array(str).default([]),
@@ -92,7 +94,18 @@ export function createApp(notifyChange = () => {}) {
   }
   app.get(
     "/api/workspace",
-    route(async (req, res) => res.json(await read())),
+    requireAuth,
+    route(async (req, res) => {
+      const currentPerson = await ensureWorkspacePerson(req.user.userId);
+
+      const workspace = await read();
+
+      res.json({
+        ...workspace,
+        currentPerson,
+        currentPersonId: currentPerson.id,
+      });
+    }),
   );
   app.post(
     "/api/people",

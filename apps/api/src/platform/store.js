@@ -124,11 +124,56 @@ export async function change(fn) {
   await initialize();
   return db.transaction(async (tx) => {
     // Serialize workspace updates across server instances.
-    await tx.execute(sql`select pg_advisory_xact_lock(193741, 1)`);
+    await lockWorkspace(tx);
     const state = await load(tx);
     const previous = structuredClone(state);
     const result = await fn(state);
     await persist(tx, state, previous);
     return result;
   });
+}
+
+// These helpers use the caller's transaction so account and workspace writes
+// can commit together.
+export async function assertSharedWorkspaceDatabase() {
+  const workspaceUrl = await databaseUrl();
+  if (!process.env.DATABASE_URL || workspaceUrl !== process.env.DATABASE_URL) {
+    throw new Error(
+      "Account mapping requires DATABASE_URL and the workspace database URL to match.",
+    );
+  }
+}
+
+export async function lockWorkspace(tx) {
+  await tx.execute(sql`select pg_advisory_xact_lock(193741, 1)`);
+}
+
+export async function ensurePeopleTable(tx) {
+  await tx.execute(
+    sql`CREATE TABLE IF NOT EXISTS synora_people (id text PRIMARY KEY, data jsonb NOT NULL)`,
+  );
+}
+
+export async function getWorkspacePerson(tx, personId) {
+  const [row] = await tx
+    .select({ data: tables.people.data })
+    .from(tables.people)
+    .where(eq(tables.people.id, personId))
+    .limit(1);
+  return row?.data || null;
+}
+
+export async function insertWorkspacePerson(tx, person) {
+  await tx.insert(tables.people).values({ id: person.id, data: person });
+}
+
+export async function updateWorkspacePersonName(tx, personId, name) {
+  const [row] = await tx
+    .update(tables.people)
+    .set({
+      data: sql`jsonb_set(${tables.people.data}, '{name}', to_jsonb(${name}::text), true)`,
+    })
+    .where(eq(tables.people.id, personId))
+    .returning({ id: tables.people.id });
+  return row || null;
 }
