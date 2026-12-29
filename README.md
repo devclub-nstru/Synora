@@ -1,159 +1,59 @@
-# Turborepo starter
+# Synora
 
-This Turborepo starter is maintained by the Turborepo core team.
+Synora is a workspace for discovering projects and collaborators, managing join requests, and forming teams.
 
-## Using this example
+## Run locally
 
-Run the following command:
-
-```sh
-npx create-turbo@latest
-```
-
-## What's inside?
-
-This Turborepo includes the following packages/apps:
-
-### Apps and Packages
-
-- `docs`: a [Next.js](https://nextjs.org/) app
-- `web`: another [Next.js](https://nextjs.org/) app
-- `@repo/ui`: a stub React component library shared by both `web` and `docs` applications
-- `@repo/eslint-config`: `eslint` configurations (includes `@next/eslint-plugin-next` and `eslint-config-prettier`)
-- `@repo/typescript-config`: `tsconfig.json`s used throughout the monorepo
-
-Each package/app is 100% [TypeScript](https://www.typescriptlang.org/).
-
-### Utilities
-
-This Turborepo has some additional tools already setup for you:
-
-- [TypeScript](https://www.typescriptlang.org/) for static type checking
-- [ESLint](https://eslint.org/) for code linting
-- [Prettier](https://prettier.io) for code formatting
-
-### Build
-
-To build all apps and packages, run the following command:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+To start a local PostgreSQL instance, run
 
 ```sh
-cd my-turborepo
-turbo build
+docker compose up -d
+docker compose ps
 ```
 
-Without global `turbo`, use your package manager:
+Use the local database when starting Synora
 
 ```sh
-cd my-turborepo
-npx turbo build
-pnpm exec turbo build
-pnpm exec turbo build
+SYNORA_DATABASE_URL="postgresql://synora:synora@127.0.0.1:5433/synora" pnpm dev
 ```
 
-You can build a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+Open a PostgreSQL session with
 
 ```sh
-turbo build --filter=docs
+docker compose exec postgres psql -U synora -d synora
 ```
 
-Without global `turbo`:
+The Compose volume retains local database data between restarts.
+
+Use Node.js 24 or newer and pnpm.
 
 ```sh
-npx turbo build --filter=docs
-pnpm exec turbo build --filter=docs
-pnpm exec turbo build --filter=docs
+pnpm install
+pnpm dev
 ```
 
-### Develop
+Open http://localhost:3000. The API and Socket.IO share port 4000 by default. The API loads the root .env explicitly. Set SYNORA_API_PORT to override its port, or PORT when running the API alone. If you change the API port, also set SYNORA_API_URL on the web server and NEXT_PUBLIC_SOCKET_URL for the browser.
 
-To develop all apps and packages, run the following command:
+Compose exposes PostgreSQL on 127.0.0.1:5433. The root DATABASE_URL may point to a different existing database. Check which database holds your data before selecting the Compose URL shown above. Restart the API after changing .env. Run one copy of pnpm dev and stop any earlier development session with Ctrl+C before starting another. The workspace starts with sample profiles and projects. Select the profile at the bottom of the sidebar to switch between sample profiles, create a profile, or edit the current one.
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
+## Features
 
-```sh
-cd my-turborepo
-turbo dev
-```
+- Project and teammate discovery with search and filters
+- Project creation, editing, status and position management
+- Join requests, owner review, capacity tracking and team membership
+- Profiles with skills, preferred roles, portfolio and social links
+- Direct and project team conversations, with live workspace updates
+- Notifications for applications and messages
 
-Without global `turbo`, use your package manager:
+## Structure
 
-```sh
-cd my-turborepo
-npx turbo dev
-pnpm exec turbo dev
-pnpm exec turbo dev
-```
+- `apps/web`: Next.js interface, Tailwind styles and reusable UI components
+- `apps/api/src/platform`: Express API, Zod schemas, Socket.IO events and workspace persistence
 
-You can develop a specific package by using a [filter](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters):
+The API uses PostgreSQL through Drizzle ORM. Set `SYNORA_DATABASE_URL` or `DATABASE_URL` in the process environment or the root `.env` file. The API creates its workspace tables on first start. If the database has no Synora profiles, it imports the existing local `data.json` when available, or creates sample data. Run one API instance with this storage implementation.
 
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
+For separate hosting, set `SYNORA_API_URL` on the web server to the API base URL, and `NEXT_PUBLIC_SOCKET_URL` when building the web app to the public API URL. The API accepts `PORT` and `WEB_URL` for its listener and browser origin.
 
-```sh
-turbo dev --filter=web
-```
+## Current delivery status
 
-Without global `turbo`:
-
-```sh
-npx turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-pnpm exec turbo dev --filter=web
-```
-
-### Remote Caching
-
-> [!TIP]
-> Vercel Remote Cache is free for all plans. Get started today at [vercel.com](https://vercel.com/signup?utm_source=remote-cache-sdk&utm_campaign=free_remote_cache).
-
-Turborepo can use a technique known as [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching) to share cache artifacts across machines, enabling you to share build caches with your team and CI/CD pipelines.
-
-By default, Turborepo will cache locally. To enable Remote Caching you will need an account with Vercel. If you don't have an account you can [create one](https://vercel.com/signup?utm_source=turborepo-examples), then enter the following commands:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed (recommended):
-
-```sh
-cd my-turborepo
-turbo login
-```
-
-Without global `turbo`, use your package manager:
-
-```sh
-cd my-turborepo
-npx turbo login
-pnpm exec turbo login
-pnpm exec turbo login
-```
-
-This will authenticate the Turborepo CLI with your [Vercel account](https://vercel.com/docs/concepts/personal-accounts/overview).
-
-Next, you can link your Turborepo to your Remote Cache by running the following command from the root of your Turborepo:
-
-With [global `turbo`](https://turborepo.dev/docs/getting-started/installation#global-installation) installed:
-
-```sh
-turbo link
-```
-
-Without global `turbo`:
-
-```sh
-npx turbo link
-pnpm exec turbo link
-pnpm exec turbo link
-```
-
-## Useful Links
-
-Learn more about the power of Turborepo:
-
-- [Tasks](https://turborepo.dev/docs/crafting-your-repository/running-tasks)
-- [Caching](https://turborepo.dev/docs/crafting-your-repository/caching)
-- [Remote Caching](https://turborepo.dev/docs/core-concepts/remote-caching)
-- [Filtering](https://turborepo.dev/docs/crafting-your-repository/running-tasks#using-filters)
-- [Configuration Options](https://turborepo.dev/docs/reference/configuration)
-- [CLI Usage](https://turborepo.dev/docs/reference/command-line-reference)
+The profile selector is a local demonstration workflow. Account authentication, OAuth and Cloudinary image uploads are not integrated into this workspace flow. The platform has not been deployed.
