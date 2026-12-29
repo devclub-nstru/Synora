@@ -22,6 +22,20 @@
       "when": 1791225859587,
       "tag": "0002_bizarre_salo",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1798561673208,
+      "tag": "0003_personal_profile_skills",
+      "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1798563174690,
+      "tag": "0004_workspace_person_mapping",
+      "breakpoints": true
     }
   ]
 }

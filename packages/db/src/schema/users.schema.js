@@ -15,6 +15,8 @@ export const users = pgTable("users", {
   passwordHash: text("password_hash").notNull(),
   imageUrl: text("image_url"),
   bio: text("bio"),
+  skills: jsonb("skills").notNull().default([]),
+  workspacePersonId: text("workspace_person_id").unique(),
   achievements: jsonb("achievements").notNull().default([]),
   socialLinks: jsonb("social_links").notNull().default({}),
   isVerified: boolean("is_verified").notNull().default(false),
