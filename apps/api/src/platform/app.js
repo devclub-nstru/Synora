@@ -44,7 +44,7 @@ export function createApp(notifyChange = () => {}) {
   const owner = (s, p, userId) => {
     person(s, userId);
     if (p.ownerId !== userId)
-      fail("Only the project owner can make this change");
+      fail("Only the project owner can make this change", 403);
   };
   const notify = (s, userId, text) =>
     s.notifications.unshift({
@@ -87,6 +87,8 @@ export function createApp(notifyChange = () => {}) {
     Promise.resolve()
       .then(() => fn(req, res))
       .catch(next);
+  const currentPersonId = async (req) =>
+    (await ensureWorkspacePerson(req.user.userId)).id;
   async function mutate(res, fn) {
     const result = await change(fn);
     notifyChange();
@@ -109,35 +111,37 @@ export function createApp(notifyChange = () => {}) {
   );
   app.post(
     "/api/people",
-    route((req, res) =>
-      mutate(res, (s) => {
-        const data = profileSchema.parse(req.body);
-        const p = { ...data, id: id(), avatar: s.people.length % 6 };
-        s.people.push(p);
-        return p;
-      }),
-    ),
+    requireAuth,
+    route(async () => {
+      fail("Workspace profiles are managed through your account.", 403);
+    }),
   );
   app.put(
     "/api/people/:id",
-    route((req, res) =>
-      mutate(res, (s) => {
-        const p = person(s, req.params.id);
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      if (req.params.id !== userId)
+        fail("You can only edit your own profile", 403);
+      return mutate(res, (s) => {
+        const p = person(s, userId);
         Object.assign(p, profileSchema.parse(req.body));
         return p;
-      }),
-    ),
+      });
+    }),
   );
   app.post(
     "/api/projects",
-    route((req, res) =>
-      mutate(res, (s) => {
-        person(s, req.body.ownerId);
+    requireAuth,
+    route(async (req, res) => {
+      const ownerId = await currentPersonId(req);
+      return mutate(res, (s) => {
+        person(s, ownerId);
         const data = projectSchema.parse(req.body);
         const p = {
           ...data,
           id: id(),
-          ownerId: req.body.ownerId,
+          ownerId,
           status: "open",
           art: s.projects.length % 6,
           createdAt: now(),
@@ -151,22 +155,25 @@ export function createApp(notifyChange = () => {}) {
           role: "Project owner",
         });
         return p;
-      }),
-    ),
+      });
+    }),
   );
   app.put(
     "/api/projects/:id",
-    route((req, res) =>
-      mutate(res, (s) => {
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
         const p = project(s, req.params.id);
-        owner(s, p, req.body.userId);
-        if (req.body.status) {
-          if (!["open", "filled", "completed"].includes(req.body.status))
+        owner(s, p, userId);
+        const body = req.body || {};
+        if (body.status) {
+          if (!["open", "filled", "completed"].includes(body.status))
             fail("Invalid status");
-          p.status = req.body.status;
+          p.status = body.status;
         }
-        if (req.body.details) {
-          const data = projectSchema.parse(req.body.details);
+        if (body.details) {
+          const data = projectSchema.parse(body.details);
           const positions = data.positions.map((r) => {
             const old = p.positions.find((x) => x.id === r.id);
             const filled = old
@@ -205,14 +212,16 @@ export function createApp(notifyChange = () => {}) {
             p.status = "open";
         }
         return p;
-      }),
-    ),
+      });
+    }),
   );
   app.post(
     "/api/applications",
-    route((req, res) =>
-      mutate(res, (s) => {
-        const { projectId, userId, positionId, message } = req.body;
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
+        const { projectId, positionId, message } = req.body || {};
         const p = project(s, projectId);
         person(s, userId);
         if (p.status !== "open") fail("Project is not accepting applications");
@@ -250,22 +259,24 @@ export function createApp(notifyChange = () => {}) {
         s.applications.unshift(a);
         notify(s, p.ownerId, `New application for ${p.title}`);
         return a;
-      }),
-    ),
+      });
+    }),
   );
   app.patch(
     "/api/applications/:id",
-    route((req, res) =>
-      mutate(res, (s) => {
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
         const a =
           s.applications.find((a) => a.id === req.params.id) ||
           fail("Application not found", 404);
         const p = project(s, a.projectId);
-        owner(s, p, req.body.userId);
+        owner(s, p, userId);
         if (a.status !== "pending") fail("Application already reviewed");
-        if (!["accepted", "rejected"].includes(req.body.status))
-          fail("Invalid status");
-        if (req.body.status === "accepted") {
+        const status = req.body?.status;
+        if (!["accepted", "rejected"].includes(status)) fail("Invalid status");
+        if (status === "accepted") {
           if (p.status !== "open") fail("Project is not open");
           const pos =
             p.positions.find((r) => r.id === a.positionId) ||
@@ -297,34 +308,38 @@ export function createApp(notifyChange = () => {}) {
           )
             p.status = "filled";
         }
-        a.status = req.body.status;
+        a.status = status;
         notify(s, a.userId, `Your application to ${p.title} was ${a.status}.`);
         return a;
-      }),
-    ),
+      });
+    }),
   );
   app.delete(
     "/api/memberships/:id",
-    route((req, res) =>
-      mutate(res, (s) => {
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
         const m =
           s.memberships.find((m) => m.id === req.params.id) ||
           fail("Member not found", 404);
         const p = project(s, m.projectId);
-        owner(s, p, req.body.userId);
+        owner(s, p, userId);
         if (m.userId === p.ownerId) fail("Cannot remove the project owner");
         s.memberships = s.memberships.filter((x) => x.id !== m.id);
         if (p.status === "filled") p.status = "open";
         notify(s, m.userId, `Your membership in ${p.title} ended.`);
         return { ok: true };
-      }),
-    ),
+      });
+    }),
   );
   app.post(
     "/api/conversations",
-    route((req, res) =>
-      mutate(res, (s) => {
-        const { userId, otherId, projectId } = req.body;
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
+        const { otherId, projectId } = req.body || {};
         person(s, userId);
         if (projectId) {
           const p = project(s, projectId);
@@ -333,7 +348,7 @@ export function createApp(notifyChange = () => {}) {
               (m) => m.projectId === p.id && m.userId === userId,
             )
           )
-            fail("Join the team first");
+            fail("Join the team first", 403);
           let c = s.conversations.find((c) => c.projectId === p.id);
           if (!c) {
             c = { id: id(), projectId: p.id, title: p.title, createdAt: now() };
@@ -354,15 +369,17 @@ export function createApp(notifyChange = () => {}) {
           s.conversations.push(c);
         }
         return c;
-      }),
-    ),
+      });
+    }),
   );
   app.post(
     "/api/messages",
-    route((req, res) =>
-      mutate(res, (s) => {
-        const { conversationId, userId } = req.body;
-        const body = str.max(4000).parse(req.body.body);
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
+        const { conversationId } = req.body || {};
+        const body = str.max(4000).parse(req.body?.body);
         const c =
           s.conversations.find((c) => c.id === conversationId) ||
           fail("Conversation not found", 404);
@@ -371,27 +388,29 @@ export function createApp(notifyChange = () => {}) {
               .filter((m) => m.projectId === c.projectId)
               .map((m) => m.userId)
           : c.userIds;
-        if (!members.includes(userId)) fail("Not a conversation member");
+        if (!members.includes(userId)) fail("Not a conversation member", 403);
         const m = { id: id(), conversationId, userId, body, createdAt: now() };
         s.messages.push(m);
         members
           .filter((u) => u !== userId)
           .forEach((u) => notify(s, u, "You have a new message."));
         return m;
-      }),
-    ),
+      });
+    }),
   );
   app.patch(
     "/api/notifications/read",
-    route((req, res) =>
-      mutate(res, (s) => {
-        person(s, req.body.userId);
+    requireAuth,
+    route(async (req, res) => {
+      const userId = await currentPersonId(req);
+      return mutate(res, (s) => {
+        person(s, userId);
         s.notifications
-          .filter((n) => n.userId === req.body.userId)
+          .filter((n) => n.userId === userId)
           .forEach((n) => (n.read = true));
         return { ok: true };
-      }),
-    ),
+      });
+    }),
   );
   app.use((err, req, res, next) =>
     res.status(err.status || 400).json({

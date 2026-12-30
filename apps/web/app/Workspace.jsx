@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { io } from "socket.io-client";
 import Link from "next/link";
@@ -55,19 +55,26 @@ const date = (s) =>
 async function request(path, method = "GET", body) {
   const r = await fetch("/api/" + path, {
     method,
-    headers: { "Content-Type": "application/json" },
-    ...(body ? { body: JSON.stringify(body) } : {}),
+    credentials: "include",
+    ...(body !== undefined
+      ? {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : {}),
   });
   const data = await r.json();
-  if (!r.ok) throw new Error(data.error || "Something went wrong");
+  if (!r.ok)
+    throw new Error(data.error || data.message || "Something went wrong");
   return data;
 }
 export default function Page() {
-  // Workspace person IDs remain separate from the account used for display.
   const [state, setState] = useState(empty),
-    [userId, setUserId] = useState("u1"),
     [ready, setReady] = useState(false);
+  const workspaceGeneration = useRef(0);
   const [account, setAccount] = useState(undefined);
+  const [socketStatus, setSocketStatus] = useState("connecting");
+  const socketRef = useRef(null);
   const [section, setSection] = useState("discover"),
     [tab, setTab] = useState("projects"),
     [query, setQuery] = useState(""),
@@ -103,9 +110,12 @@ export default function Page() {
   );
   const router = useRouter();
   const refresh = useCallback(async () => {
+    const generation = workspaceGeneration.current;
     const data = await request("workspace");
-    setState(data);
-    setReady(true);
+    if (generation === workspaceGeneration.current) {
+      setState(data);
+      setReady(true);
+    }
     return data;
   }, []);
   useEffect(() => {
@@ -135,9 +145,6 @@ export default function Page() {
 
         setAccount(session.user ?? null);
 
-        const saved = localStorage.getItem("synora-profile");
-        if (saved) setUserId(saved);
-
         await refresh();
 
         if (!active) return;
@@ -148,11 +155,17 @@ export default function Page() {
             ? { transports: ["websocket"] }
             : {},
         );
+        socketRef.current = socket;
+        socket.on("connect", () => {
+          setSocketStatus("connected");
+          refresh().catch(() => {});
+        });
+        socket.on("disconnect", () => setSocketStatus("disconnected"));
+        socket.on("connect_error", () => setSocketStatus("disconnected"));
 
         // Vercel may place clients and mutations on different function instances.
         if (process.env.NEXT_PUBLIC_SOCKET_WEBSOCKET_ONLY === "true") {
           syncTimer = setInterval(() => refresh().catch(() => {}), 15000);
-          socket.on("connect", () => refresh().catch(() => {}));
         }
         socket.on("workspace:changed", () => {
           refresh().catch(() => {});
@@ -161,6 +174,7 @@ export default function Page() {
         console.error("Workspace initialization failed:", error);
 
         if (active) {
+          setSocketStatus("disconnected");
           setAccount((previous) => (previous === undefined ? null : previous));
           setError("Could not connect to or verify the Synora API.");
         }
@@ -173,6 +187,7 @@ export default function Page() {
       active = false;
       clearInterval(syncTimer);
       socket?.disconnect();
+      socketRef.current = null;
     };
   }, [refresh, router]);
   useEffect(() => {
@@ -180,9 +195,8 @@ export default function Page() {
     const t = setTimeout(() => setToast(""), 3500);
     return () => clearTimeout(t);
   }, [toast]);
-  const workspacePerson =
-    state.people.find((p) => p.id === userId) || state.people[0];
-  const uid = workspacePerson?.id;
+  const workspacePerson = state.currentPerson;
+  const uid = state.currentPersonId;
   const person = (id) => state.people.find((p) => p.id === id);
   const project = (id) => state.projects.find((p) => p.id === id);
   const incoming = state.applications.filter(
@@ -204,6 +218,34 @@ export default function Page() {
     c.projectId
       ? c.title
       : person(c.userIds.find((id) => id !== uid))?.name || "Conversation";
+  const messagesByConversation = useMemo(() => {
+    const groups = new Map();
+    const seen = new Set();
+    for (const message of state.messages) {
+      if (!message.id || seen.has(message.id)) continue;
+      seen.add(message.id);
+      const messages = groups.get(message.conversationId) || [];
+      messages.push(message);
+      groups.set(message.conversationId, messages);
+    }
+    for (const messages of groups.values()) {
+      messages.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+    }
+    return groups;
+  }, [state.messages]);
+  const conversationMessages = messagesByConversation.get(conversationId) || [];
+  const latestMessage = (id) => messagesByConversation.get(id)?.at(-1);
+  function retryChatConnection() {
+    if (!socketRef.current) {
+      window.location.reload();
+      return;
+    }
+    setSocketStatus("connecting");
+    socketRef.current?.connect();
+    refresh().catch((err) =>
+      setError(err.message || "Could not refresh messages."),
+    );
+  }
   function close() {
     setModal(null);
     setError("");
@@ -215,14 +257,6 @@ export default function Page() {
     setFilterOpen(false);
     close();
     setError("");
-  }
-  function selectWorkspacePerson(id) {
-    setUserId(id);
-    localStorage.setItem("synora-profile", id);
-    setConversationId("");
-    close();
-    navigate("discover");
-    setToast("Profile selected");
   }
   async function act(path, method, body, success) {
     setBusy(true);
@@ -253,7 +287,14 @@ export default function Page() {
         throw new Error(data.message || "Logout failed.");
       }
 
-      localStorage.removeItem("synora-profile");
+      workspaceGeneration.current += 1;
+      socketRef.current?.disconnect();
+      setState(empty);
+      setAccount(null);
+      setReady(false);
+      setConversationId("");
+      setMessage("");
+      close();
 
       router.replace("/account");
       router.refresh();
@@ -299,15 +340,10 @@ export default function Page() {
     setModal({ type: "person", id: p.id });
   }
   async function startChat(otherId, projectId) {
-    await act(
-      "conversations",
-      "POST",
-      { userId: uid, otherId, projectId },
-      (c) => {
-        setConversationId(c.id);
-        navigate("messages");
-      },
-    );
+    await act("conversations", "POST", { otherId, projectId }, (c) => {
+      setConversationId(c.id);
+      navigate("messages");
+    });
   }
   function openApply(p) {
     const available = p.positions.filter(
@@ -669,10 +705,11 @@ export default function Page() {
                 className="text-button"
                 onClick={() => {
                   setError("");
-                  setModal({ type: "switch" });
+                  setModal({ type: "profile" });
                 }}
+                disabled={!workspacePerson}
               >
-                Workspace collaboration profiles
+                Edit workspace profile
               </button>
               <div className="section-heading">
                 <div>
@@ -749,7 +786,7 @@ export default function Page() {
                               act(
                                 "applications/" + a.id,
                                 "PATCH",
-                                { userId: uid, status: "rejected" },
+                                { status: "rejected" },
                                 () => setToast("Application rejected"),
                               )
                             }
@@ -763,7 +800,7 @@ export default function Page() {
                               act(
                                 "applications/" + a.id,
                                 "PATCH",
-                                { userId: uid, status: "accepted" },
+                                { status: "accepted" },
                                 () => setToast("Member added to team"),
                               )
                             }
@@ -791,6 +828,22 @@ export default function Page() {
                   <p>Talk to collaborators and your project teams.</p>
                 </div>
               </div>
+              {socketStatus !== "connected" && (
+                <div className="chat-connection" role="status">
+                  {socketStatus === "connecting"
+                    ? "Connecting to live updates…"
+                    : "Live updates are disconnected."}
+                  {socketStatus === "disconnected" && (
+                    <button
+                      type="button"
+                      className="secondary"
+                      onClick={retryChatConnection}
+                    >
+                      Retry connection
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="chat-layout">
                 <div className="chat-list">
                   <h3>Conversations</h3>
@@ -808,10 +861,16 @@ export default function Page() {
                           size={32}
                         />
                       )}
-                      <span>{conversationName(c)}</span>
+                      <span className="chat-summary">
+                        <strong>{conversationName(c)}</strong>
+                        <small>
+                          {latestMessage(c.id)?.body || "No messages yet"}
+                        </small>
+                      </span>
                     </button>
                   ))}
-                  {!myConversations.length && (
+                  {!ready && <p role="status">Loading conversations…</p>}
+                  {ready && !myConversations.length && (
                     <p>Start a conversation from a teammate profile.</p>
                   )}
                 </div>
@@ -820,19 +879,20 @@ export default function Page() {
                     <>
                       <h3>{conversationName(currentConversation)}</h3>
                       <div className="chat-messages">
-                        {state.messages
-                          .filter((m) => m.conversationId === conversationId)
-                          .map((m) => (
-                            <div
-                              key={m.id}
-                              className={
-                                m.userId === uid ? "bubble mine" : "bubble"
-                              }
-                            >
-                              <small>{person(m.userId)?.name}</small>
-                              {m.body}
-                            </div>
-                          ))}
+                        {!conversationMessages.length && (
+                          <p>No messages yet. Start the conversation below.</p>
+                        )}
+                        {conversationMessages.map((m) => (
+                          <div
+                            key={m.id}
+                            className={
+                              m.userId === uid ? "bubble mine" : "bubble"
+                            }
+                          >
+                            <small>{person(m.userId)?.name}</small>
+                            {m.body}
+                          </div>
+                        ))}
                       </div>
                       <form
                         className="chat-compose"
@@ -842,7 +902,7 @@ export default function Page() {
                             act(
                               "messages",
                               "POST",
-                              { conversationId, userId: uid, body: message },
+                              { conversationId, body: message },
                               () => setMessage(""),
                             );
                         }}
@@ -954,7 +1014,7 @@ export default function Page() {
                             act(
                               "memberships/" + m.id,
                               "DELETE",
-                              { userId: uid },
+                              undefined,
                               () => setToast("Member removed"),
                             )
                           }
@@ -992,7 +1052,7 @@ export default function Page() {
                         act(
                           "projects/" + selectedProject.id,
                           "PUT",
-                          { userId: uid, status: e.target.value },
+                          { status: e.target.value },
                           () => setToast("Status updated"),
                         )
                       }
@@ -1034,7 +1094,6 @@ export default function Page() {
                   "POST",
                   {
                     projectId: selectedProject.id,
-                    userId: uid,
                     positionId: applyRole,
                     message: applyText,
                   },
@@ -1096,19 +1155,14 @@ export default function Page() {
               onCancel={close}
               onSubmit={(details) =>
                 modal.type === "create"
-                  ? act(
-                      "projects",
-                      "POST",
-                      { ...details, ownerId: uid },
-                      (p) => {
-                        done("Project published");
-                        navigate("workspace");
-                      },
-                    )
+                  ? act("projects", "POST", details, () => {
+                      done("Project published");
+                      navigate("workspace");
+                    })
                   : act(
                       "projects/" + selectedProject.id,
                       "PUT",
-                      { userId: uid, details },
+                      { details },
                       () => done("Project updated"),
                     )
               }
@@ -1173,59 +1227,7 @@ export default function Page() {
               onCancel={() => setModal({ type: "accountProfile" })}
             />
           )}
-          {modal.type === "switch" && (
-            <>
-              <p>
-                Select an existing workspace person for collaboration. This does
-                not change your account profile.
-              </p>
-              <div className="profile-options">
-                {state.people.map((p) => (
-                  <button
-                    key={p.id}
-                    onClick={() => selectWorkspacePerson(p.id)}
-                  >
-                    <Avatar person={p} size={36} />
-                    <span>
-                      <strong>{p.name}</strong>
-                      <small>{p.role}</small>
-                    </span>
-                    {p.id === uid && <Check size={17} />}
-                  </button>
-                ))}
-              </div>
-              <div className="form-actions">
-                <button
-                  className="secondary"
-                  onClick={() => setModal({ type: "profile" })}
-                >
-                  Edit my profile
-                </button>
-                <button
-                  className="primary"
-                  onClick={() => setModal({ type: "newProfile" })}
-                >
-                  <Plus size={16} />
-                  New profile
-                </button>
-              </div>
-            </>
-          )}
-          {modal.type === "newProfile" && (
-            <>
-              <h3>Create a profile</h3>
-              <ProfileForm
-                busy={busy}
-                onCancel={close}
-                onSubmit={(data) =>
-                  act("people", "POST", data, (p) =>
-                    selectWorkspacePerson(p.id),
-                  )
-                }
-              />
-            </>
-          )}
-          {modal.type === "profile" && (
+          {modal.type === "profile" && workspacePerson && (
             <ProfileForm
               initial={workspacePerson}
               busy={busy}
@@ -1255,7 +1257,7 @@ export default function Page() {
                   <button
                     className="secondary"
                     onClick={() =>
-                      act("notifications/read", "PATCH", { userId: uid }, () =>
+                      act("notifications/read", "PATCH", undefined, () =>
                         setToast("Notifications marked read"),
                       )
                     }

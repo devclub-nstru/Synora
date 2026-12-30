@@ -838,6 +838,23 @@ textarea {
   background: var(--soft);
   color: var(--accent);
 }
+.chat-connection {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 12px;
+}
+.chat-summary {
+  display: grid;
+  min-width: 0;
+  gap: 3px;
+}
+.chat-summary small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  opacity: 0.75;
+}
 .chat-panel {
   display: flex;
   flex-direction: column;
