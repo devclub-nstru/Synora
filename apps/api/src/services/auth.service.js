@@ -210,6 +210,7 @@ export const getCurrentUser = async (userId) => {
       email: users.email,
       imageUrl: users.imageUrl,
       bio: users.bio,
+      skills: users.skills,
       isVerified: users.isVerified,
       accountStatus: users.accountStatus,
     })

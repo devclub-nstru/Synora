@@ -1,6 +1,6 @@
 "use client";
 /* eslint-disable @next/next/no-img-element -- Account images may be hosted on external domains. */
-import { useState } from "react";
+import { useId, useState } from "react";
 import { ArrowUpRight, MapPin, X } from "lucide-react";
 
 export function BrandMark() {
@@ -93,6 +93,18 @@ export function AccountProfile({ account, onEdit }) {
         <h3>Bio</h3>
         <p>{account.bio || "No bio provided."}</p>
       </div>
+      <div>
+        <h3>Skills</h3>
+        {account.skills?.length ? (
+          <div className="tags">
+            {account.skills.map((skill) => (
+              <span key={skill}>{skill}</span>
+            ))}
+          </div>
+        ) : (
+          <p>No skills added yet.</p>
+        )}
+      </div>
       <div className="form-actions">
         <button type="button" className="secondary" onClick={onEdit}>
           Edit profile
@@ -106,6 +118,7 @@ export function AccountProfileForm({ account, onSave, onCancel }) {
   const [name, setName] = useState(account.name || "");
   const [bio, setBio] = useState(account.bio || "");
   const [imageUrl, setImageUrl] = useState(account.imageUrl || "");
+  const [skills, setSkills] = useState(account.skills || []);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
@@ -140,6 +153,9 @@ export function AccountProfileForm({ account, onSave, onCancel }) {
     const updates = {};
     if (cleanName !== account.name) updates.name = cleanName;
     if (bio !== (account.bio || "")) updates.bio = bio;
+    if (JSON.stringify(skills) !== JSON.stringify(account.skills || [])) {
+      updates.skills = skills;
+    }
     if (cleanImage && cleanImage !== (account.imageUrl || ""))
       updates.imageUrl = cleanImage;
     if (!Object.keys(updates).length) {
@@ -187,6 +203,13 @@ export function AccountProfileForm({ account, onSave, onCancel }) {
           placeholder="https://..."
         />
       </label>
+      <MultiField
+        label="Skills"
+        value={skills}
+        onChange={setSkills}
+        options={skillCatalog}
+        searchable
+      />
       <p className="account-note">
         Your email and verification status are shown on your profile and cannot
         be edited here.
@@ -391,6 +414,7 @@ export function ProjectForm({ initial, onSubmit, onCancel, busy }) {
         value={skills}
         onChange={setSkills}
         options={skillCatalog}
+        searchable
       />
       <Catalog />
       <div className="field-heading">Open positions</div>
@@ -453,6 +477,7 @@ const skillCatalog = [
   "TypeScript",
   "Tailwind CSS",
   "Node.js",
+  "Next.js",
   "Express",
   "PostgreSQL",
   "Python",
@@ -462,6 +487,7 @@ const skillCatalog = [
   "UX Research",
   "Prototyping",
   "Design Systems",
+  "UI/UX Design",
   "Illustration",
   "Flutter",
   "Java",
@@ -496,8 +522,9 @@ function Catalog() {
     </>
   );
 }
-function MultiField({ label, value, onChange, options }) {
+function MultiField({ label, value, onChange, options, searchable = false }) {
   const [custom, setCustom] = useState("");
+  const suggestionsId = useId();
   function add(raw) {
     const entries = split(raw);
     const next = [...value];
@@ -524,22 +551,31 @@ function MultiField({ label, value, onChange, options }) {
           </button>
         ))}
       </div>
-      <select
-        aria-label={`Add ${label.toLowerCase()}`}
-        value=""
-        onChange={(e) => add(e.target.value)}
-      >
-        <option value="">Select from catalog…</option>
-        {options
-          .filter((x) => !value.includes(x))
-          .map((x) => (
-            <option key={x}>{x}</option>
-          ))}
-      </select>
+      {!searchable && (
+        <select
+          aria-label={`Add ${label.toLowerCase()}`}
+          value=""
+          onChange={(e) => add(e.target.value)}
+        >
+          <option value="">Select from catalog…</option>
+          {options
+            .filter((x) => !value.includes(x))
+            .map((x) => (
+              <option key={x}>{x}</option>
+            ))}
+        </select>
+      )}
       <div className="position-row">
         <input
-          aria-label={`Custom ${label.toLowerCase()}`}
-          placeholder="Add custom, comma separated"
+          aria-label={
+            searchable
+              ? `Search or add ${label.toLowerCase()}`
+              : `Custom ${label.toLowerCase()}`
+          }
+          placeholder={
+            searchable ? "Search or add a skill" : "Add custom, comma separated"
+          }
+          list={searchable ? suggestionsId : undefined}
           value={custom}
           onChange={(e) => setCustom(e.target.value)}
           onKeyDown={(e) => {
@@ -549,6 +585,20 @@ function MultiField({ label, value, onChange, options }) {
             }
           }}
         />
+        {searchable && (
+          <datalist id={suggestionsId}>
+            {options
+              .filter(
+                (option) =>
+                  !value.some(
+                    (item) => item.toLowerCase() === option.toLowerCase(),
+                  ),
+              )
+              .map((option) => (
+                <option key={option} value={option} />
+              ))}
+          </datalist>
+        )}
         <button
           type="button"
           className="secondary"
@@ -590,7 +640,7 @@ export function ProfileForm({ initial, onSubmit, onCancel, busy }) {
           location,
           bio,
           skills,
-          roles: roles.length ? roles : [role],
+          roles: roles.length ? roles : role.trim() ? [role] : [],
           links: parse(links).map(([label, url]) => ({ label, url })),
           portfolio: parse(portfolio).map(([title, url]) => ({ title, url })),
         });
@@ -608,7 +658,6 @@ export function ProfileForm({ initial, onSubmit, onCancel, busy }) {
         <label>
           Primary role
           <input
-            required
             list="synora-roles"
             value={role}
             onChange={(e) => setRole(e.target.value)}
@@ -635,6 +684,7 @@ export function ProfileForm({ initial, onSubmit, onCancel, busy }) {
         value={skills}
         onChange={setSkills}
         options={skillCatalog}
+        searchable
       />
       <Catalog />
       <MultiField
